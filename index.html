@@ -55,6 +55,25 @@ select,summary,label[for],.multi-select-options label,.bundle-choice>label:first
 .search-icon{top:14px}
 .search-icon svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 @media(max-width:780px){.log-filterbar{grid-template-columns:1fr}.category-filter-field{min-width:0!important}}
+.auth-gate{position:fixed;inset:0;background:var(--paper);display:none;place-items:center;padding:20px;z-index:25;overflow:auto}
+.auth-gate.open{display:grid}
+.auth-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 36px #20251a14;padding:26px;display:grid;gap:16px}
+.auth-card h1{font-size:22px;margin:0;letter-spacing:-.025em}
+.auth-card p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.auth-form{display:grid;gap:12px}
+.pw-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.sync-banner{padding:11px 14px;border-radius:8px;background:var(--accent-soft);color:var(--accent-dark);font-size:14px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sync-banner.error{background:var(--red-soft);color:var(--red)}
+.sync-banner[hidden]{display:none}
+.account-box{margin-top:auto;padding:12px 10px 4px;border-top:1px solid var(--line);display:grid;gap:8px}
+.account-email{font-size:13px;font-weight:650;word-break:break-word}
+.account-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.top-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mobile-signout{display:none;min-height:44px;padding:6px 12px;font-size:13px}
+.staff-row{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #ecece7}
+.staff-row:last-child{border-bottom:0}
+body.cashier-mode .owner-only{display:none!important}
+@media(max-width:780px){.mobile-signout.visible{display:inline-flex;align-items:center}body.cashier-mode .mobile-nav{grid-template-columns:repeat(3,1fr)}}
 </style>
 </head>
 <body>
@@ -65,13 +84,18 @@ select,summary,label[for],.multi-select-options label,.bundle-choice>label:first
       <button type="button" data-screen="sale" aria-current="page"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Main Menu</button>
       <button type="button" data-screen="history"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></span>History</button>
       <button type="button" data-screen="dashboard"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 20v-9M12 20V5M18 20v-6"/></svg></span>Dashboard</button>
-      <button type="button" data-screen="settings"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></span>Settings</button>
+      <button type="button" data-screen="settings" class="owner-only"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></span>Settings</button>
     </nav>
-    <div class="side-note">Orders are stored in this browser.</div>
+    <div class="account-box" id="side-account">
+      <div class="account-email" id="account-email">Local preview</div>
+      <div class="account-meta"><span id="account-role">This browser only</span></div>
+      <button type="button" class="quiet" id="side-auth-action">Connect Supabase</button>
+    </div>
   </aside>
   <div class="workspace">
-    <header class="topbar"><div class="top-title" id="top-title">Main Menu</div><div style="display:flex;align-items:center;gap:14px"><span class="top-date" id="today-label"></span><span class="top-date" id="connection-status" role="status"></span></div></header>
+    <header class="topbar"><div class="top-title" id="top-title">Main Menu</div><div class="top-meta"><span class="top-date" id="today-label"></span><span class="top-date" id="connection-status" role="status"></span><button type="button" class="quiet mobile-signout" id="mobile-signout">Sign out</button></div></header>
     <main class="content">
+      <div class="sync-banner" id="sync-banner" role="status" hidden><span id="sync-banner-text"></span><button type="button" id="sync-retry" hidden>Retry</button></div>
       <section class="screen active" id="screen-sale" aria-labelledby="sale-title">
         <div class="page-heading"><div><h1 id="sale-title">Take an order</h1><p>Tap a menu item to add it to the order.</p></div><span class="muted" id="menu-count"></span></div>
         <div class="notice" id="sale-notice" role="status" hidden></div>
@@ -119,7 +143,7 @@ select,summary,label[for],.multi-select-options label,.bundle-choice>label:first
         </div>
         <div class="stats" id="history-stats"></div>
         <div class="notice" id="history-data-note" role="status" hidden>This view includes mock orders dated November 1–22, 2026.</div>
-        <section class="panel"><div class="panel-head"><h2 class="panel-title">Orders</h2><span class="muted" id="history-count"></span></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Order</th><th>Date and time</th><th>Customer / table</th><th>Payment</th><th>Items</th><th class="num">Total</th><th>Details</th><th>Actions</th></tr></thead><tbody id="history-body"></tbody></table></div><div id="history-empty" class="empty-state" hidden><strong>No orders found</strong>Try a different search or clear the date filters.</div></section>
+        <section class="panel"><div class="panel-head"><h2 class="panel-title">Orders</h2><span class="muted" id="history-count"></span></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Order</th><th>Date and time</th><th>Customer / table</th><th>Payment</th><th>Items</th><th class="num">Total</th><th>Details</th><th class="owner-only">Actions</th></tr></thead><tbody id="history-body"></tbody></table></div><div id="history-empty" class="empty-state" hidden><strong>No orders found</strong>Try a different search or clear the date filters.</div></section>
       </section>
       <section class="screen" id="screen-dashboard" aria-labelledby="dashboard-title">
         <div class="page-heading"><div><h1 id="dashboard-title">Sales dashboard</h1><p>Sales include discounts and follow the selected date range.</p></div><div class="dashboard-range"><div class="field"><label for="dash-from">From</label><input id="dash-from" type="date"></div><div class="field"><label for="dash-to">To</label><input id="dash-to" type="date"></div></div></div>
@@ -141,8 +165,9 @@ select,summary,label[for],.multi-select-options label,.bundle-choice>label:first
         <section class="panel settings-panel"><div class="panel-head"><h2 class="panel-title">Menu items</h2><span class="muted" id="settings-count"></span></div><div class="settings-toolbar"><div class="search-wrap"><span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><label class="visually-hidden" for="settings-search">Search menu settings</label><input id="settings-search" type="search" placeholder="Search menu"></div><div class="field"><label class="visually-hidden" for="settings-category">Filter category</label><select id="settings-category"></select></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Item</th><th>Category</th><th class="num">Price</th><th>Status</th><th>Actions</th></tr></thead><tbody id="settings-body"></tbody></table></div></section>
         <div class="lower-grid">
           <section class="panel"><div class="panel-head"><h2 class="panel-title">Categories</h2></div><div class="category-list-settings" id="category-settings-list"></div><div class="settings-form" style="grid-template-columns:1fr auto;padding-top:10px"><div class="field"><label for="new-category">Add category</label><input id="new-category" maxlength="40" placeholder="Category name"></div><button id="add-category" type="button" style="align-self:end">Add category</button></div></section>
-          <section class="panel"><div class="panel-head"><h2 class="panel-title">Order data</h2></div><div class="settings-form"><p class="muted" style="margin:0">This MVP saves orders and menu data in this browser's local storage. Use the history download to keep a separate CSV copy. This demo does not sync across devices.</p><div class="field"><label for="qris-upload">Shop QRIS image (optional, max 2 MB)</label><input type="file" id="qris-upload" accept="image/jpeg,image/png,image/webp"><span class="muted" id="qris-status">No QRIS image saved.</span></div><button type="button" id="remove-qris" class="quiet">Remove QRIS image</button><button type="button" id="add-demo-orders">Add mock orders for Nov 1–22</button><button type="button" id="seed-reset">Restore sample menu</button></div></section>
+          <section class="panel"><div class="panel-head"><h2 class="panel-title">Order data &amp; sync</h2></div><div class="settings-form"><p class="muted" id="cloud-status-note" style="margin:0">This browser is running in local mode. Connect Supabase to sync menu and orders across phones.</p><button type="button" id="connect-supabase-btn">Connect Supabase</button><div class="field"><label for="qris-upload">Shop QRIS image (optional, max 2 MB)</label><input type="file" id="qris-upload" accept="image/jpeg,image/png,image/webp"><span class="muted" id="qris-status">No QRIS image saved.</span></div><button type="button" id="remove-qris" class="quiet">Remove QRIS image</button><button type="button" id="add-demo-orders">Add mock orders for Nov 1–22</button><button type="button" id="seed-reset">Restore sample menu</button></div></section>
         </div>
+        <section class="panel" id="staff-roles-panel" style="margin-top:16px" hidden><div class="panel-head"><h2 class="panel-title">Staff access</h2><span class="muted">Create logins in Supabase Auth, then set roles here.</span></div><div class="category-list-settings" id="staff-roles-list"></div></section>
       </section>
     </main>
   </div>
@@ -151,13 +176,42 @@ select,summary,label[for],.multi-select-options label,.bundle-choice>label:first
   <button type="button" data-screen="sale" aria-current="page"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Main Menu</button>
   <button type="button" data-screen="history"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></span>History</button>
   <button type="button" data-screen="dashboard"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 20v-9M12 20V5M18 20v-6"/></svg></span>Dashboard</button>
-  <button type="button" data-screen="settings"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></span>Settings</button>
+  <button type="button" data-screen="settings" class="owner-only"><span class="nav-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></span>Settings</button>
 </nav>
+<div class="auth-gate" id="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+  <div class="auth-card">
+    <div><div class="brand-name">Akral</div><h1 id="auth-title">Staff sign in</h1><p id="auth-subtitle">Sign in to sync menu and orders across devices.</p></div>
+    <div id="auth-loading" class="muted" hidden>Checking session...</div>
+    <form class="auth-form" id="auth-form" method="post" novalidate>
+      <div class="field"><label for="auth-email">Email</label><input id="auth-email" name="email" type="email" autocomplete="username" required placeholder="staff@akral.coffee"></div>
+      <div class="field"><label for="auth-password">Password</label><div class="pw-row"><input id="auth-password" name="password" type="password" autocomplete="current-password" required placeholder="Enter password"><button type="button" class="quiet" id="toggle-pw" aria-pressed="false" aria-label="Show password">Show</button></div></div>
+      <div class="error-text" id="auth-error" role="alert"></div>
+      <button type="submit" class="primary" id="auth-submit">Sign in</button>
+    </form>
+  </div>
+</div>
 <div class="dialog-backdrop" id="dialog-backdrop" role="presentation"><section class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-copy"><h2 id="dialog-title"></h2><div id="dialog-copy"></div><div class="dialog-actions" id="dialog-actions"></div></section></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (()=>{
 const KEY='akral-pos-v1';
+const OVERRIDE_KEY='akral-supabase-override';
+function readCloudConfig(){
+  const fileCfg=window.AKRAL_CONFIG||{};
+  if(fileCfg.supabaseUrl&&fileCfg.supabaseAnonKey)return{url:fileCfg.supabaseUrl.trim(),key:fileCfg.supabaseAnonKey.trim(),source:'file'};
+  try{
+    const raw=localStorage.getItem(OVERRIDE_KEY);
+    if(raw){const o=JSON.parse(raw);if(o.url&&o.key)return{url:o.url.trim(),key:o.key.trim(),source:'local'}}
+  }catch(e){}
+  return null;
+}
+const cloudCfg=readCloudConfig();
+const cloudMode=!!(cloudCfg&&window.supabase);
+const sb=cloudMode?window.supabase.createClient(cloudCfg.url,cloudCfg.key):null;
+let currentUser=null,staffProfiles=[],realtimeChannel=null,syncTimer=null,savingOrder=false;
+const isOwner=()=>!cloudMode||currentUser?.role==='owner';
 const seedCategories=['Coffee','Non-Coffee','Tea','Pastry','Food'];
 const seedItems=[
   {id:'seed-espresso',name:'Espresso',category:'Coffee',price:22000,description:'',active:true,deleted:false,image:''},
@@ -206,7 +260,123 @@ function makeMockOrders(){
   }
   return orders;
 }
-if(!state.mockDataAdded){if(!state.orders.some(o=>o.isMock))state.orders.push(...makeMockOrders());state.mockDataAdded=true;save()}
+if(!cloudMode&&!state.mockDataAdded){if(!state.orders.some(o=>o.isMock))state.orders.push(...makeMockOrders());state.mockDataAdded=true;save()}
+function setSyncBanner(text,{error=false,retry=false}={}){const b=$('#sync-banner');if(!text){b.hidden=true;return}b.hidden=false;b.classList.toggle('error',error);$('#sync-banner-text').textContent=text;$('#sync-retry').hidden=!retry}
+$('#sync-retry').onclick=()=>syncFromCloud(false);
+function mapDbOrder(r){return{id:r.id,createdAt:r.created_at,createdByEmail:r.created_by_email||'',customer:r.customer,table:r.table_name||'',pax:r.pax??null,payment:r.payment,subtotal:r.subtotal,discountType:r.discount_type||'none',discountValue:r.discount_value||0,discountAmount:r.discount_amount||0,total:r.total,cashReceived:r.cash_received,change:r.change_amount||0,items:Array.isArray(r.items)?r.items:[],isMock:!!r.is_mock}}
+function mapDbItem(r){return{id:r.id,name:r.name,category:r.category,price:r.price,description:r.description||'',type:r.type||'single',components:Array.isArray(r.components)?r.components:[],active:!!r.active,deleted:!!r.deleted,image:r.image||''}}
+function renderAllViews(){renderMenu();renderCart();renderHistory();renderDashboard();renderSettings()}
+function applyRoleUI(){
+  const owner=isOwner();
+  document.body.classList.toggle('cashier-mode',cloudMode&&!owner);
+  if(cloudMode&&currentUser){
+    $('#account-email').textContent=currentUser.email||'Signed in';
+    $('#account-role').textContent=(owner?'Owner':'Cashier')+' · Live sync';
+    $('#side-auth-action').textContent='Sign out';
+    $('#mobile-signout').classList.add('visible');
+  }else if(cloudMode){
+    $('#account-email').textContent='Not signed in';
+    $('#account-role').textContent='Supabase sync';
+    $('#side-auth-action').textContent='Sign in';
+    $('#mobile-signout').classList.remove('visible');
+  }else{
+    $('#account-email').textContent='Local preview';
+    $('#account-role').textContent='This browser only';
+    $('#side-auth-action').textContent='Connect Supabase';
+    $('#mobile-signout').classList.remove('visible');
+  }
+  if(!owner&&$('#screen-settings').classList.contains('active'))setScreen('sale');
+}
+async function loadProfile(user){
+  const {data}=await sb.from('profiles').select('id,email,role').eq('id',user.id).maybeSingle();
+  return{id:user.id,email:data?.email||user.email||'',role:data?.role||'cashier'};
+}
+async function syncFromCloud(silent=false){
+  if(!cloudMode||!currentUser)return;
+  if(!silent)setSyncBanner('Syncing menu and orders...');
+  try{
+    const reqs=[
+      sb.from('categories').select('name,sort_order').order('sort_order',{ascending:true}).order('name',{ascending:true}),
+      sb.from('menu_items').select('*').order('name',{ascending:true}),
+      sb.from('orders').select('*').order('created_at',{ascending:false}),
+      sb.from('shop_settings').select('qris_image').eq('id',1).maybeSingle()
+    ];
+    if(isOwner())reqs.push(sb.from('profiles').select('id,email,role').order('created_at',{ascending:true}));
+    const res=await Promise.all(reqs);
+    const failed=res.find(r=>r.error);
+    if(failed)throw failed.error;
+    state={
+      categories:(res[0].data||[]).map(c=>c.name),
+      items:(res[1].data||[]).map(mapDbItem),
+      orders:(res[2].data||[]).map(mapDbOrder),
+      qris:res[3].data?.qris_image||'',
+      mockDataAdded:true
+    };
+    if(isOwner()&&res[4])staffProfiles=res[4].data||[];
+    setSyncBanner('');
+    renderAllViews();
+  }catch(e){
+    setSyncBanner('Could not sync with Supabase: '+(e?.message||'network error'),{error:true,retry:true});
+  }
+}
+function scheduleSync(){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncFromCloud(true),250)}
+function subscribeRealtime(){
+  if(!cloudMode||realtimeChannel)return;
+  realtimeChannel=sb.channel('akral-pos-sync')
+    .on('postgres_changes',{event:'*',schema:'public',table:'categories'},scheduleSync)
+    .on('postgres_changes',{event:'*',schema:'public',table:'menu_items'},scheduleSync)
+    .on('postgres_changes',{event:'*',schema:'public',table:'orders'},scheduleSync)
+    .on('postgres_changes',{event:'*',schema:'public',table:'shop_settings'},scheduleSync)
+    .subscribe();
+}
+function openConnectDialog(){
+  const existing=cloudCfg||{url:'',key:''};
+  const note=cloudCfg?.source==='file'?'<p class="muted">Supabase is configured in <code>config.js</code> for all devices.</p>':'<p class="muted">Paste your Supabase Project URL and anon public key to connect this browser, or add them to <code>config.js</code> for all devices.</p>';
+  const content=`${note}<div class="settings-form" style="padding:4px 0"><div class="field"><label for="sb-url">Project URL</label><input id="sb-url" type="url" placeholder="https://xxxx.supabase.co" value="${escapeHtml(existing.url)}"></div><div class="field"><label for="sb-key">Anon public key</label><input id="sb-key" type="text" placeholder="eyJ..." value="${escapeHtml(existing.key)}"></div></div>`;
+  const buttons=[{label:'Cancel',action:()=>{}}];
+  if(cloudCfg?.source==='local')buttons.push({label:'Disconnect',danger:true,action:()=>{localStorage.removeItem(OVERRIDE_KEY);location.reload()}});
+  if(cloudCfg?.source!=='file')buttons.push({label:'Save & reload',primary:true,action:()=>{
+    const url=$('#sb-url').value.trim(),key=$('#sb-key').value.trim();
+    if(!url||!key){toast('Enter both Project URL and anon public key.');return}
+    localStorage.setItem(OVERRIDE_KEY,JSON.stringify({url,key}));
+    location.reload();
+  }});
+  showDialog('Supabase cloud sync',content,buttons);
+}
+async function handleSignOut(){
+  if(!cloudMode)return;
+  if(realtimeChannel){sb.removeChannel(realtimeChannel);realtimeChannel=null}
+  await sb.auth.signOut();
+  currentUser=null;staffProfiles=[];state={categories:[],items:[],orders:[],qris:'',mockDataAdded:true};
+  applyRoleUI();
+  $('#auth-gate').classList.add('open');
+  $('#auth-error').textContent='';
+  $('#auth-password').value='';
+  $('#auth-email').focus();
+}
+$('#side-auth-action').onclick=()=>{if(cloudMode&&currentUser)handleSignOut();else if(cloudMode)$('#auth-gate').classList.add('open');else openConnectDialog()};
+$('#mobile-signout').onclick=handleSignOut;
+$('#connect-supabase-btn').onclick=openConnectDialog;
+$('#toggle-pw').onclick=()=>{const i=$('#auth-password'),show=i.type==='password';i.type=show?'text':'password';$('#toggle-pw').textContent=show?'Hide':'Show';$('#toggle-pw').setAttribute('aria-pressed',String(show))};
+$('#auth-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(!cloudMode)return;
+  const email=$('#auth-email').value.trim(),password=$('#auth-password').value;
+  if(!email||!password){$('#auth-error').textContent='Enter your email and password.';return}
+  $('#auth-error').textContent='';$('#auth-submit').disabled=true;$('#auth-submit').textContent='Signing in...';
+  const {data,error}=await sb.auth.signInWithPassword({email,password});
+  $('#auth-submit').disabled=false;$('#auth-submit').textContent='Sign in';
+  if(error){$('#auth-error').textContent=error.message||'Invalid email or password.';return}
+  await enterCloudSession(data.user);
+};
+async function enterCloudSession(user){
+  currentUser=await loadProfile(user);
+  $('#auth-gate').classList.remove('open');
+  applyRoleUI();
+  await syncFromCloud(false);
+  subscribeRealtime();
+}
+window.addEventListener('focus',()=>{if(cloudMode&&currentUser&&navigator.onLine)syncFromCloud(true)});
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3600)}
 function localDateTime(){return new Date().toISOString()}
 function dailyOrderId(){const day=todayISO().slice(2,4)+todayISO().slice(5,7)+todayISO().slice(8,10),prefix=`AKR-${day}-`;let max=0;state.orders.forEach(o=>{if(o.id.startsWith(prefix)){const n=Number(o.id.slice(-4));if(n>max)max=n}});return `${prefix}${String(max+1).padStart(4,'0')}`}
@@ -216,7 +386,7 @@ function subtotal(){return cart.reduce((n,l)=>n+lineSubtotal(l),0)}
 function discountAmount(sub=subtotal()){const type=$('#discount-type').value,v=Math.max(0,Number($('#discount-value').value)||0);return type==='amount'?Math.min(v,sub):type==='percent'?Math.min(sub,Math.round(sub*v/100)):0}
 function total(){return Math.max(0,subtotal()-discountAmount())}
 function validDiscount(){const type=$('#discount-type').value,v=Number($('#discount-value').value)||0,sub=subtotal();if(type==='amount'&&v>sub)return 'Discount cannot exceed the subtotal.';if(type==='percent'&&(v<1||v>100))return 'Enter a percentage from 1 to 100.';return ''}
-function setScreen(name){$$('.screen').forEach(s=>s.classList.toggle('active',s.id===`screen-${name}`));$$('[data-screen]').forEach(b=>{if(b.dataset.screen===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const titles={sale:'Main Menu',history:'History',dashboard:'Dashboard',settings:'Settings'};$('#top-title').textContent=titles[name];if(name==='history')renderHistory();if(name==='dashboard')renderDashboard();if(name==='settings')renderSettings()}
+function setScreen(name){if(name==='settings'&&!isOwner())name='sale';$$('.screen').forEach(s=>s.classList.toggle('active',s.id===`screen-${name}`));$$('[data-screen]').forEach(b=>{if(b.dataset.screen===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const titles={sale:'Main Menu',history:'History',dashboard:'Dashboard',settings:'Settings'};$('#top-title').textContent=titles[name];if(name==='history')renderHistory();if(name==='dashboard')renderDashboard();if(name==='settings')renderSettings()}
 $$('[data-screen]').forEach(b=>b.addEventListener('click',()=>setScreen(b.dataset.screen)));
 $('#today-label').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date());
 function renderTabs(){const el=$('#category-tabs'),cats=['All',...state.categories];el.innerHTML=cats.map(c=>`<button type="button" class="tab" aria-pressed="${activeCategory===c}" data-category="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('');el.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{activeCategory=b.dataset.category;renderMenu()})}
@@ -232,13 +402,13 @@ function renderCart(){const el=$('#cart-lines'),count=cart.reduce((n,l)=>n+l.qty
   $$('[data-qty]').forEach(b=>b.onclick=()=>{const l=cart[Number(b.dataset.qty)];l.qty=Math.max(1,l.qty+Number(b.dataset.step));renderCart()});$$('[data-quantity]').forEach(input=>input.onchange=()=>{const q=Number(input.value);cart[Number(input.dataset.quantity)].qty=Number.isInteger(q)&&q>0?q:1;renderCart()});$$('[data-note]').forEach(i=>i.oninput=()=>{cart[Number(i.dataset.note)].note=i.value});$$('[data-remove]').forEach(b=>b.onclick=()=>{cart.splice(Number(b.dataset.remove),1);renderCart()});
   $('#subtotal').textContent=money(subtotal());$('#discount-amount').textContent='−'+money(discountAmount());$('#total').textContent=money(total());$('#discount-label').textContent=$('#discount-type').value==='percent'&&$('#discount-value').value?`Discount ${$('#discount-value').value}%`:'Discount';
   const err=validDiscount();$('#discount-error').textContent=err;const cash=Number($('#cash-received').value)||0,change=Math.max(0,cash-total());$('#change').textContent=money(change);$('#cash-error').textContent=payment==='cash'&&cash<total()?'Insufficient amount. Enter at least '+money(total())+'.':'';
-  const missing=!navigator.onLine?'Connect to the internet before confirming.':!cart.length?'Add an item to continue.':!$('#customer-name').value.trim()?'Enter customer name.':paxInvalid()?'Pax must be a whole number from 1 to 99.':!payment?'Choose a payment method.':err?err:payment==='cash'&&cash<total()?'Enter enough cash to continue.':'';const valid=!missing;$('#confirm-order').disabled=!valid;$('#confirm-reason').textContent=valid?'Ready to confirm.':missing;
+  const missing=savingOrder?'Saving order...':!navigator.onLine?'Connect to the internet before confirming.':!cart.length?'Add an item to continue.':!$('#customer-name').value.trim()?'Enter customer name.':paxInvalid()?'Pax must be a whole number from 1 to 99.':!payment?'Choose a payment method.':err?err:payment==='cash'&&cash<total()?'Enter enough cash to continue.':'';const valid=!missing;$('#confirm-order').disabled=!valid;$('#confirm-reason').textContent=valid?'Ready to confirm.':missing;
 }
 $('#customer-name').addEventListener('input',renderCart);$('#pax-number').addEventListener('input',renderCart);$('#discount-type').addEventListener('change',()=>{$('#discount-value').value='';$('#discount-value').disabled=$('#discount-type').value==='none';$('#discount-value').placeholder=$('#discount-type').value==='percent'?'Percent':'Amount';renderCart()});$('#discount-value').addEventListener('input',renderCart);$('#clear-discount').onclick=()=>{$('#discount-type').value='none';$('#discount-value').value='';$('#discount-value').disabled=true;renderCart()};
 $$('[data-payment]').forEach(b=>b.onclick=()=>{payment=b.dataset.payment;$$('[data-payment]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('#cash-fields').hidden=payment!=='cash';$('#qris-note').hidden=payment!=='qris';renderCart()});$('#cash-received').addEventListener('input',renderCart);
 $$('[data-cash]').forEach(b=>b.onclick=()=>{$('#cash-received').value=b.dataset.cash==='exact'?String(total()):b.dataset.cash;renderCart()});
 function refreshConnection(){const online=navigator.onLine;$('#connection-status').textContent=online?'Online':'Offline · orders are paused';$('#connection-status').style.color=online?'var(--green)':'var(--red)';renderCart()}
-window.addEventListener('online',refreshConnection);window.addEventListener('offline',refreshConnection);
+window.addEventListener('online',()=>{refreshConnection();if(cloudMode&&currentUser)syncFromCloud(true)});window.addEventListener('offline',refreshConnection);
 $('#show-qris').onclick=()=>{if(!state.qris){toast('Add the shop QRIS image in Settings.');return}showDialog('Shop QRIS code',`<img src="${escapeHtml(state.qris)}" alt="Shop QRIS payment code" style="display:block;max-width:100%;max-height:65vh;margin:0 auto;border:1px solid var(--line);border-radius:8px">`,[{label:'Close',action:()=>{}}])};
 function showDialog(title,content,buttons){if(!$('#dialog-backdrop').classList.contains('open'))dialogOpener=document.activeElement;$('#dialog-title').textContent=title;$('#dialog-copy').innerHTML=content;const actions=$('#dialog-actions');actions.innerHTML='';buttons.forEach(spec=>{const b=document.createElement('button');b.type='button';b.textContent=spec.label;if(spec.primary)b.className='primary';if(spec.danger)b.className='danger';b.onclick=()=>{closeDialog();spec.action()};actions.appendChild(b)});$('#dialog-backdrop').classList.add('open');actions.querySelector('button:last-child')?.focus()}
 let dialogOpener=null;
@@ -261,7 +431,26 @@ document.addEventListener('click',e=>{$$('.multi-select[open]').forEach(d=>{if(!
 $('#confirm-order').onclick=()=>{if($('#confirm-order').disabled)return;const amt=discountAmount(),sub=subtotal(),order={id:dailyOrderId(),createdAt:localDateTime(),customer:$('#customer-name').value.trim(),table:$('#table-number').value.trim(),pax:Number($('#pax-number').value)||null,payment:payment.toUpperCase(),subtotal:sub,discountType:$('#discount-type').value,discountValue:Number($('#discount-value').value)||0,discountAmount:amt,total:sub-amt,cashReceived:payment==='cash'?Number($('#cash-received').value)||0:null,change:payment==='cash'?Math.max(0,(Number($('#cash-received').value)||0)-(sub-amt)):0,items:cart.map(l=>({...l,lineSubtotal:lineSubtotal(l),allocatedDiscount:0,lineNet:lineSubtotal(l)}))};
   const lines=order.items;let allocated=0;lines.forEach((l,i)=>{l.allocatedDiscount=i===lines.length-1?amt-allocated:Math.floor(amt*l.lineSubtotal/sub);allocated+=l.allocatedDiscount;l.lineNet=l.lineSubtotal-l.allocatedDiscount});
   showDialog('Confirm this order',`<p>Check the order before saving.</p><div class="dialog-summary"><p>${lines.map(l=>`${escapeHtml(l.name)} × ${l.qty}`).join('<br>')}</p><div class="sum-row"><span>${escapeHtml(order.customer)}${order.table?` · ${escapeHtml(order.table)}`:''}${order.pax?` · ${order.pax} pax`:''}</span><strong>${money(order.total)}</strong></div><div class="sum-row"><span>Payment</span><strong>${order.payment}</strong></div>${order.payment==='CASH'?`<div class="sum-row"><span>Change</span><strong>${money(order.change)}</strong></div>`:''}</div>`,[{label:'Back to order',action:()=>{}},{label:'Save order',primary:true,action:()=>saveOrder(order)}])};
-function saveOrder(order){state.orders.push(order);if(!save()){state.orders.pop();return}cart=[];payment='';$('#customer-name').value='';$('#table-number').value='';$('#pax-number').value='';$('#discount-type').value='none';$('#discount-value').value='';$('#discount-value').disabled=true;$('#cash-received').value='';$$('[data-payment]').forEach(b=>b.setAttribute('aria-pressed','false'));$('#cash-fields').hidden=true;$('#qris-note').hidden=true;renderCart();const note=$('#sale-notice');note.hidden=false;note.textContent=`Order ${order.id} saved. Ready for the next customer.`;window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});toast(`Order ${order.id} saved.`)}
+async function saveOrder(order){
+  if(savingOrder)return;
+  let savedOrder=order;
+  if(cloudMode){
+    savingOrder=true;renderCart();
+    const {data,error}=await sb.rpc('create_order',{
+      p_customer:order.customer,p_table_name:order.table,p_pax:order.pax,p_payment:order.payment,
+      p_subtotal:order.subtotal,p_discount_type:order.discountType,p_discount_value:order.discountValue,
+      p_discount_amount:order.discountAmount,p_total:order.total,p_cash_received:order.cashReceived,
+      p_change_amount:order.change,p_items:order.items
+    });
+    savingOrder=false;
+    if(error){renderCart();toast('Could not save order: '+(error.message||'try again.'));return}
+    savedOrder=mapDbOrder(data);
+    state.orders.unshift(savedOrder);
+  }else{
+    state.orders.push(order);if(!save()){state.orders.pop();return}
+  }
+  cart=[];payment='';$('#customer-name').value='';$('#table-number').value='';$('#pax-number').value='';$('#discount-type').value='none';$('#discount-value').value='';$('#discount-value').disabled=true;$('#cash-received').value='';$$('[data-payment]').forEach(b=>b.setAttribute('aria-pressed','false'));$('#cash-fields').hidden=true;$('#qris-note').hidden=true;renderCart();const note=$('#sale-notice');note.hidden=false;note.textContent=`Order ${savedOrder.id} saved. Ready for the next customer.`;window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});toast(`Order ${savedOrder.id} saved.`);
+}
 $('#clear-order').onclick=()=>{if(!cart.length&&!$('#customer-name').value.trim())return;showDialog('Clear this order?','The current items, notes, discount, and customer details will be removed.',[{label:'Keep order',action:()=>{}},{label:'Clear order',danger:true,action:()=>{cart=[];payment='';$('#customer-name').value='';$('#table-number').value='';$('#pax-number').value='';$('#discount-type').value='none';$('#discount-value').value='';$('#discount-value').disabled=true;$('#cash-received').value='';$$('[data-payment]').forEach(b=>b.setAttribute('aria-pressed','false'));$('#cash-fields').hidden=true;$('#qris-note').hidden=true;renderCart()}}])};
 function filteredHistory(){const q=$('#history-search').value.trim().toLowerCase(),from=$('#history-from').value,to=$('#history-to').value;return state.orders.filter(o=>{const d=isoInJakarta(dateOf(o.createdAt));const hay=[o.id,o.customer,o.payment,...o.items.map(i=>i.name)].join(' ').toLowerCase();return(!q||hay.includes(q))&&(!from||d>=from)&&(!to||d<=to)}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
 function renderHistory(){
@@ -270,21 +459,27 @@ function renderHistory(){
   $('#history-count').textContent=`${rows.length} order${rows.length===1?'':'s'}`;
   $('#history-data-note').hidden=!rows.some(o=>o.isMock);
   $('#history-empty').hidden=!!rows.length;
+  const owner=isOwner();
   $('#history-body').innerHTML=rows.map(o=>{
     const open=historyExpanded.has(o.id),itemNames=o.items.map(i=>`${escapeHtml(i.name)} × ${i.qty}`).join(', ');
-    return `<tr><td class="order-id">${escapeHtml(o.id)}${o.isMock?'<br><span class="menu-status">Mock</span>':''}</td><td>${dateLabel(o.createdAt)}<br><span class="muted">${timeLabel(o.createdAt)}</span></td><td>${escapeHtml(o.customer)}${(o.table||o.pax)?`<br><span class="muted">${[o.table?escapeHtml(o.table):'',o.pax?o.pax+' pax':''].filter(Boolean).join(' · ')}</span>`:''}</td><td>${escapeHtml(o.payment)}</td><td>${itemNames}</td><td class="num">${money(o.total)}</td><td><button type="button" class="row-toggle" data-detail="${escapeHtml(o.id)}" aria-expanded="${open}">${open?'Hide':'Details'}</button></td><td><button type="button" class="danger" data-remove-order="${escapeHtml(o.id)}">Remove</button></td></tr>${open?`<tr class="detail-row"><td colspan="8"><div class="details"><div><strong>Subtotal</strong>${money(o.subtotal)}</div><div><strong>Discount</strong>${o.discountType==='none'?'No discount':`${o.discountType==='percent'?o.discountValue+'%':money(o.discountValue)} = −${money(o.discountAmount)}`}</div><div><strong>Payment</strong>${escapeHtml(o.payment)}${o.payment==='CASH'?` · received ${money(o.cashReceived)} · change ${money(o.change)}`:''}</div>${o.items.map(i=>`<div><strong>${escapeHtml(i.name)} × ${i.qty}</strong>${i.type==='bundle'?`<br><span class="muted">Bundle: ${i.components.map(c=>`${c.qty} × ${escapeHtml(c.name||'Menu item')}`).join(', ')}</span>`:''}${money(i.price)} each${i.note?` · ${escapeHtml(i.note)}`:''}</div>`).join('')}</div></td></tr>`:''}`
+    return `<tr><td class="order-id">${escapeHtml(o.id)}${o.isMock?'<br><span class="menu-status">Mock</span>':''}</td><td>${dateLabel(o.createdAt)}<br><span class="muted">${timeLabel(o.createdAt)}</span></td><td>${escapeHtml(o.customer)}${(o.table||o.pax)?`<br><span class="muted">${[o.table?escapeHtml(o.table):'',o.pax?o.pax+' pax':''].filter(Boolean).join(' · ')}</span>`:''}</td><td>${escapeHtml(o.payment)}</td><td>${itemNames}</td><td class="num">${money(o.total)}</td><td><button type="button" class="row-toggle" data-detail="${escapeHtml(o.id)}" aria-expanded="${open}">${open?'Hide':'Details'}</button></td><td class="owner-only">${owner?`<button type="button" class="danger" data-remove-order="${escapeHtml(o.id)}">Remove</button>`:''}</td></tr>${open?`<tr class="detail-row"><td colspan="${owner?8:7}"><div class="details"><div><strong>Subtotal</strong>${money(o.subtotal)}</div><div><strong>Discount</strong>${o.discountType==='none'?'No discount':`${o.discountType==='percent'?o.discountValue+'%':money(o.discountValue)} = −${money(o.discountAmount)}`}</div><div><strong>Payment</strong>${escapeHtml(o.payment)}${o.payment==='CASH'?` · received ${money(o.cashReceived)} · change ${money(o.change)}`:''}</div>${o.createdByEmail?`<div><strong>Cashier</strong>${escapeHtml(o.createdByEmail)}</div>`:''}${o.items.map(i=>`<div><strong>${escapeHtml(i.name)} × ${i.qty}</strong>${i.type==='bundle'?`<br><span class="muted">Bundle: ${i.components.map(c=>`${c.qty} × ${escapeHtml(c.name||'Menu item')}`).join(', ')}</span>`:''}${money(i.price)} each${i.note?` · ${escapeHtml(i.note)}`:''}</div>`).join('')}</div></td></tr>`:''}`
   }).join('');
   $$('[data-detail]').forEach(b=>b.onclick=()=>{const id=b.dataset.detail;historyExpanded.has(id)?historyExpanded.delete(id):historyExpanded.add(id);renderHistory()});
   $$('[data-remove-order]').forEach(b=>b.onclick=()=>removeHistoryOrder(b.dataset.removeOrder));
 }
 function removeHistoryOrder(id){
+  if(!isOwner())return;
   const index=state.orders.findIndex(o=>o.id===id),order=state.orders[index];
   if(!order)return;
-  showDialog('Remove order from history?',`<p>${escapeHtml(order.id)} and its sales records will be permanently removed from this browser. Download a CSV copy first if you need to keep it.</p>`,[
+  showDialog('Remove order from history?',`<p>${escapeHtml(order.id)} and its sales records will be permanently removed${cloudMode?' from Supabase':' from this browser'}. Download a CSV copy first if you need to keep it.</p>`,[
     {label:'Keep order',action:()=>{}},
-    {label:'Remove order',danger:true,action:()=>{
-      const [removed]=state.orders.splice(index,1);
-      if(!save()){state.orders.splice(index,0,removed);return}
+    {label:'Remove order',danger:true,action:async()=>{
+      if(cloudMode){
+        const {error}=await sb.from('orders').delete().eq('id',id);
+        if(error){toast('Could not remove order: '+error.message);return}
+      }
+      const idx=state.orders.findIndex(o=>o.id===id);
+      if(idx!==-1){const [removed]=state.orders.splice(idx,1);if(!cloudMode&&!save()){state.orders.splice(idx,0,removed);return}}
       historyExpanded.delete(id);
       renderHistory();
       if($('#screen-dashboard').classList.contains('active'))renderDashboard();
@@ -296,7 +491,7 @@ function stat(label,value,note){return `<article class="panel stat"><div class="
 ['history-search','history-from','history-to'].forEach(id=>$('#'+id).addEventListener(id==='history-search'?'input':'change',renderHistory));$('#history-clear').onclick=()=>{$('#history-search').value='';$('#history-from').value='';$('#history-to').value='';renderHistory()};
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
 function downloadCsv(name,headers,rows){const text='\uFEFF'+[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n'),blob=new Blob([text],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
-function historyCsv(orders){const heads=['Order ID','Date','Time','Customer Name','Table Number','Pax','Payment Method','Item Name','Category','Qty','Unit Price','Item Note','Order Subtotal','Discount Type','Discount Value','Discount Amount','Order Total','Amount Received','Change'];const rows=orders.flatMap(o=>o.items.map(i=>[o.id,dateLabel(o.createdAt),timeLabel(o.createdAt),o.customer,o.table,o.pax??'',o.payment,i.name,i.category,i.qty,i.price,i.note,o.subtotal,o.discountType,o.discountValue,o.discountAmount,o.total,o.cashReceived,o.change]));downloadCsv(`akral-orders_${$('#history-from').value||'all'}_${$('#history-to').value||'all'}.csv`,heads,rows)}
+function historyCsv(orders){const heads=['Order ID','Date','Time','Cashier','Customer Name','Table Number','Pax','Payment Method','Item Name','Category','Qty','Unit Price','Item Note','Order Subtotal','Discount Type','Discount Value','Discount Amount','Order Total','Amount Received','Change'];const rows=orders.flatMap(o=>o.items.map(i=>[o.id,dateLabel(o.createdAt),timeLabel(o.createdAt),o.createdByEmail||'',o.customer,o.table,o.pax??'',o.payment,i.name,i.category,i.qty,i.price,i.note,o.subtotal,o.discountType,o.discountValue,o.discountAmount,o.total,o.cashReceived,o.change]));downloadCsv(`akral-orders_${$('#history-from').value||'all'}_${$('#history-to').value||'all'}.csv`,heads,rows)}
 $('#history-export').onclick=()=>{const rows=filteredHistory();if(!rows.length){toast('No orders to export.');return}historyCsv(rows)};
 function dateRange(){const today=todayISO();return{start:$('#dash-from').value||today,end:$('#dash-to').value||today}}
 function dashboardOrders(){const {start,end}=dateRange();return state.orders.filter(o=>{const day=isoInJakarta(dateOf(o.createdAt));return day>=start&&day<=end})}
@@ -337,13 +532,28 @@ function renderOrderLog(orders){
   $('#log-export').onclick=()=>{const heads=['Order ID','Date','Item Name','Qty','Discount','Gross Price','Net Price','Category'];downloadCsv('akral-order-log.csv',heads,rows.map(({order:o,item:i})=>[o.id,dateLabel(o.createdAt),i.name,i.qty,i.allocatedDiscount,i.lineSubtotal,i.lineNet,i.category]))
   };
 }
-function renderSettings(){const q=$('#settings-search').value.trim().toLowerCase(),cat=$('#settings-category').value||'all';const items=state.items.filter(i=>!i.deleted&&(!q||i.name.toLowerCase().includes(q))&&(cat==='all'||i.category===cat));$('#settings-count').textContent=`${items.length} item${items.length===1?'':'s'}`;$('#qris-status').textContent=state.qris?'QRIS image saved in this browser.':'No QRIS image saved.';$('#add-demo-orders').disabled=state.mockDataAdded;$('#add-demo-orders').textContent=state.mockDataAdded?'Mock orders added for Nov 1–22':'Add mock orders for Nov 1–22';$('#settings-category').innerHTML='<option value="all">All categories</option>'+state.categories.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');$('#settings-category').value=cat;$('#settings-body').innerHTML=items.length?items.map(i=>`<tr><td><strong>${escapeHtml(i.name)}</strong>${i.description?`<br><span class="muted">${escapeHtml(i.description)}</span>`:''}</td><td>${escapeHtml(i.category)}</td><td class="num">${money(i.price)}</td><td><span class="menu-status ${i.active?'':'hidden-status'}">${i.active?'Active':'Hidden'}</span></td><td><button type="button" data-edit="${escapeHtml(i.id)}">Edit</button> <button type="button" data-toggle="${escapeHtml(i.id)}">${i.active?'Hide':'Show'}</button> <button type="button" class="danger" data-delete="${escapeHtml(i.id)}">Delete</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty-state">No menu items found.</td></tr>';
-  $$('[data-edit]').forEach(b=>b.onclick=()=>openItemForm(b.dataset.edit));$$('[data-toggle]').forEach(b=>b.onclick=()=>{const i=state.items.find(x=>x.id===b.dataset.toggle);i.active=!i.active;save();renderSettings();renderMenu()});$$('[data-delete]').forEach(b=>b.onclick=()=>{const i=state.items.find(x=>x.id===b.dataset.delete);showDialog('Delete menu item?',`<p>${escapeHtml(i.name)} will be removed from the menu. Past orders will keep their saved item details.</p>`,[{label:'Cancel',action:()=>{}},{label:'Delete item',danger:true,action:()=>{i.deleted=true;i.active=false;save();renderSettings();renderMenu()}}])});
+function renderSettings(){const q=$('#settings-search').value.trim().toLowerCase(),cat=$('#settings-category').value||'all';const items=state.items.filter(i=>!i.deleted&&(!q||i.name.toLowerCase().includes(q))&&(cat==='all'||i.category===cat));$('#settings-count').textContent=`${items.length} item${items.length===1?'':'s'}`;$('#qris-status').textContent=state.qris?(cloudMode?'QRIS image synced across devices.':'QRIS image saved in this browser.'):'No QRIS image saved.';$('#cloud-status-note').textContent=cloudMode?'Connected to Supabase. Menu, categories, QRIS image, and orders sync live across signed-in devices.':'This browser is running in local mode. Connect Supabase to sync menu and orders across phones.';$('#connect-supabase-btn').textContent=cloudMode?'Supabase connection':'Connect Supabase';$('#connect-supabase-btn').hidden=cloudCfg?.source==='file';$('#add-demo-orders').hidden=cloudMode;$('#add-demo-orders').disabled=state.mockDataAdded;$('#add-demo-orders').textContent=state.mockDataAdded?'Mock orders added for Nov 1–22':'Add mock orders for Nov 1–22';$('#settings-category').innerHTML='<option value="all">All categories</option>'+state.categories.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');$('#settings-category').value=cat;$('#settings-body').innerHTML=items.length?items.map(i=>`<tr><td><strong>${escapeHtml(i.name)}</strong>${i.description?`<br><span class="muted">${escapeHtml(i.description)}</span>`:''}</td><td>${escapeHtml(i.category)}</td><td class="num">${money(i.price)}</td><td><span class="menu-status ${i.active?'':'hidden-status'}">${i.active?'Active':'Hidden'}</span></td><td><button type="button" data-edit="${escapeHtml(i.id)}">Edit</button> <button type="button" data-toggle="${escapeHtml(i.id)}">${i.active?'Hide':'Show'}</button> <button type="button" class="danger" data-delete="${escapeHtml(i.id)}">Delete</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty-state">No menu items found.</td></tr>';
+  $$('[data-edit]').forEach(b=>b.onclick=()=>openItemForm(b.dataset.edit));
+  $$('[data-toggle]').forEach(b=>b.onclick=async()=>{const i=state.items.find(x=>x.id===b.dataset.toggle);if(!i)return;const next=!i.active;if(cloudMode){const {error}=await sb.from('menu_items').update({active:next,updated_at:new Date().toISOString()}).eq('id',i.id);if(error){toast('Could not update item: '+error.message);return}}i.active=next;if(!cloudMode)save();renderSettings();renderMenu()});
+  $$('[data-delete]').forEach(b=>b.onclick=()=>{const i=state.items.find(x=>x.id===b.dataset.delete);showDialog('Delete menu item?',`<p>${escapeHtml(i.name)} will be removed from the menu. Past orders will keep their saved item details.</p>`,[{label:'Cancel',action:()=>{}},{label:'Delete item',danger:true,action:async()=>{if(cloudMode){const {error}=await sb.from('menu_items').update({deleted:true,active:false,updated_at:new Date().toISOString()}).eq('id',i.id);if(error){toast('Could not delete item: '+error.message);return}}i.deleted=true;i.active=false;if(!cloudMode)save();renderSettings();renderMenu()}}])});
   $('#category-settings-list').innerHTML=state.categories.length?state.categories.map(c=>`<div class="category-edit"><span>${escapeHtml(c)}</span><button type="button" data-rename-cat="${escapeHtml(c)}">Rename</button><button type="button" class="danger" data-delete-cat="${escapeHtml(c)}">Delete</button></div>`).join(''):'<div class="empty-state">Add a category to organize menu items.</div>';
-  $$('[data-rename-cat]').forEach(b=>b.onclick=()=>{const old=b.dataset.renameCat;const next=prompt('New category name',old);if(!next||!next.trim())return;const value=next.trim();if(state.categories.some(x=>x.toLowerCase()===value.toLowerCase()&&x!==old)){toast('That category already exists.');return}state.categories[state.categories.indexOf(old)]=value;state.items.forEach(i=>{if(i.category===old)i.category=value});save();renderSettings();renderMenu()});$$('[data-delete-cat]').forEach(b=>b.onclick=()=>{const c=b.dataset.deleteCat,used=state.items.some(i=>!i.deleted&&i.category===c);if(used){toast('Move menu items to another category before deleting this one.');return}showDialog('Delete category?',`<p>${escapeHtml(c)} will be removed.</p>`,[{label:'Cancel',action:()=>{}},{label:'Delete category',danger:true,action:()=>{state.categories=state.categories.filter(x=>x!==c);save();renderSettings();renderMenu()}}])});
+  $$('[data-rename-cat]').forEach(b=>b.onclick=async()=>{const old=b.dataset.renameCat;const next=prompt('New category name',old);if(!next||!next.trim())return;const value=next.trim();if(state.categories.some(x=>x.toLowerCase()===value.toLowerCase()&&x!==old)){toast('That category already exists.');return}if(cloudMode){const r1=await sb.from('categories').update({name:value}).eq('name',old);if(r1.error){toast('Could not rename category: '+r1.error.message);return}const r2=await sb.from('menu_items').update({category:value,updated_at:new Date().toISOString()}).eq('category',old);if(r2.error){toast('Category renamed, but items failed to update: '+r2.error.message);return}}state.categories[state.categories.indexOf(old)]=value;state.items.forEach(i=>{if(i.category===old)i.category=value});if(!cloudMode)save();renderSettings();renderMenu()});
+  $$('[data-delete-cat]').forEach(b=>b.onclick=()=>{const c=b.dataset.deleteCat,used=state.items.some(i=>!i.deleted&&i.category===c);if(used){toast('Move menu items to another category before deleting this one.');return}showDialog('Delete category?',`<p>${escapeHtml(c)} will be removed.</p>`,[{label:'Cancel',action:()=>{}},{label:'Delete category',danger:true,action:async()=>{if(cloudMode){const {error}=await sb.from('categories').delete().eq('name',c);if(error){toast('Could not delete category: '+error.message);return}}state.categories=state.categories.filter(x=>x!==c);if(!cloudMode)save();renderSettings();renderMenu()}}])});
+  const staffPanel=$('#staff-roles-panel');
+  if(cloudMode&&isOwner()){
+    staffPanel.hidden=false;
+    $('#staff-roles-list').innerHTML=staffProfiles.length?staffProfiles.map(p=>`<div class="staff-row"><span><strong>${escapeHtml(p.email)}</strong>${p.id===currentUser?.id?' <span class="muted">(you)</span>':''}</span><select data-staff-role="${escapeHtml(p.id)}" aria-label="Role for ${escapeHtml(p.email)}" ${p.id===currentUser?.id?'disabled':''}><option value="owner" ${p.role==='owner'?'selected':''}>Owner</option><option value="cashier" ${p.role==='cashier'?'selected':''}>Cashier</option></select></div>`).join(''):'<div class="empty-state">No staff accounts found.</div>';
+    $$('[data-staff-role]').forEach(sel=>sel.onchange=async()=>{
+      const uid=sel.dataset.staffRole,role=sel.value;
+      const {error}=await sb.from('profiles').update({role}).eq('id',uid);
+      if(error){toast('Could not update role: '+error.message);syncFromCloud(true);return}
+      const p=staffProfiles.find(x=>x.id===uid);if(p)p.role=role;
+      toast('Staff role updated.');
+    });
+  }else{staffPanel.hidden=true}
 }
-$('#settings-search').oninput=renderSettings;$('#settings-category').onchange=renderSettings;$('#add-category').onclick=()=>{const name=$('#new-category').value.trim();if(!name){toast('Enter a category name.');return}if(state.categories.some(x=>x.toLowerCase()===name.toLowerCase())){toast('That category already exists.');return}state.categories.push(name);$('#new-category').value='';save();renderSettings();renderMenu()};
-$('#qris-upload').onchange=e=>{const f=e.target.files[0];if(!f)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)){toast('Choose a JPG, PNG, or WebP image.');e.target.value='';return}if(f.size>2*1024*1024){toast('Choose an image under 2 MB.');e.target.value='';return}const reader=new FileReader();reader.onload=()=>{state.qris=reader.result;save();renderSettings();toast('QRIS image saved.')};reader.onerror=()=>toast('Could not read that image.');reader.readAsDataURL(f);e.target.value=''};$('#remove-qris').onclick=()=>{state.qris='';save();renderSettings()};
+$('#settings-search').oninput=renderSettings;$('#settings-category').onchange=renderSettings;$('#add-category').onclick=async()=>{const name=$('#new-category').value.trim();if(!name){toast('Enter a category name.');return}if(state.categories.some(x=>x.toLowerCase()===name.toLowerCase())){toast('That category already exists.');return}if(cloudMode){const {error}=await sb.from('categories').insert({name,sort_order:state.categories.length+1});if(error){toast('Could not add category: '+error.message);return}}state.categories.push(name);$('#new-category').value='';if(!cloudMode)save();renderSettings();renderMenu()};
+$('#qris-upload').onchange=e=>{const f=e.target.files[0];if(!f)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)){toast('Choose a JPG, PNG, or WebP image.');e.target.value='';return}if(f.size>2*1024*1024){toast('Choose an image under 2 MB.');e.target.value='';return}const reader=new FileReader();reader.onload=async()=>{if(cloudMode){const {error}=await sb.from('shop_settings').upsert({id:1,qris_image:reader.result,updated_at:new Date().toISOString()});if(error){toast('Could not save QRIS image: '+error.message);return}}state.qris=reader.result;if(!cloudMode)save();renderSettings();toast('QRIS image saved.')};reader.onerror=()=>toast('Could not read that image.');reader.readAsDataURL(f);e.target.value=''};$('#remove-qris').onclick=async()=>{if(cloudMode){const {error}=await sb.from('shop_settings').upsert({id:1,qris_image:'',updated_at:new Date().toISOString()});if(error){toast('Could not remove QRIS image: '+error.message);return}}state.qris='';if(!cloudMode)save();renderSettings()};
 $('#add-demo-orders').onclick=()=>{if(state.mockDataAdded){toast('Mock orders are already added.');return}const mockOrders=makeMockOrders();if(!mockOrders.length){toast('Add active menu items before adding mock orders.');return}state.orders.push(...mockOrders);state.mockDataAdded=true;if(!save()){state.orders.splice(-mockOrders.length,mockOrders.length);state.mockDataAdded=false;return}renderSettings();renderHistory();renderDashboard();toast(`${mockOrders.length} mock orders added for November 1–22.`)};
 function bundlePartsMarkup(selected=[]){const parts=state.items.filter(i=>!i.deleted&&(i.type||'single')==='single');if(!parts.length)return '<p class="muted">Add single items before creating a bundle.</p>';return parts.map(i=>{const found=selected.find(x=>x.itemId===i.id);return `<div class="bundle-choice"><label><input type="checkbox" data-bundle-component="${escapeHtml(i.id)}" ${found?'checked':''}><span>${escapeHtml(i.name)}${i.active?'':' (hidden)'}</span></label><label class="bundle-qty">Qty<input type="number" min="1" max="20" step="1" data-bundle-qty="${escapeHtml(i.id)}" value="${found?.qty||1}" aria-label="${escapeHtml(i.name)} quantity in bundle"></label></div>`}).join('')}
 function openItemForm(id){
@@ -361,7 +571,16 @@ function saveItemForm(){
   if(type==='bundle'&&components.length<2){$('#bundle-error').textContent='Select at least two menu items.';return reopenFormValidation()}
   if(file&&!['image/jpeg','image/png','image/webp'].includes(file.type)){toast('Choose a JPG, PNG, or WebP image.');return reopenFormValidation()}
   if(file&&file.size>2*1024*1024){$('#image-error').textContent='Choose an image under 2 MB.';return reopenFormValidation()}
-  const persist=image=>{let item=state.items.find(i=>i.id===editingId);if(item){Object.assign(item,{name,category,price,type,components,description:$('#item-description').value.trim(),active:$('#item-active').checked,image:image||item.image,deleted:false})}else state.items.push({id:'menu-'+crypto.randomUUID(),name,category,price,type,components,description:$('#item-description').value.trim(),active:$('#item-active').checked,deleted:false,image:image||''});save();closeDialog();renderSettings();renderMenu();toast('Menu item saved.')};
+  const persist=async image=>{
+    let item=state.items.find(i=>i.id===editingId);
+    const payload={id:item?item.id:'menu-'+crypto.randomUUID(),name,category,price,type,components,description:$('#item-description').value.trim(),active:$('#item-active').checked,image:image||item?.image||'',deleted:false};
+    if(cloudMode){
+      const {error}=await sb.from('menu_items').upsert({...payload,updated_at:new Date().toISOString()});
+      if(error){toast('Could not save menu item: '+error.message);return}
+    }
+    if(item)Object.assign(item,payload);else state.items.push(payload);
+    if(!cloudMode)save();closeDialog();renderSettings();renderMenu();toast('Menu item saved.');
+  };
   if(file){const reader=new FileReader();reader.onload=()=>persist(reader.result);reader.onerror=()=>toast('Could not read that image.');reader.readAsDataURL(file)}else persist(null)
 }
 function reopenFormValidation(){
@@ -370,8 +589,25 @@ function reopenFormValidation(){
   values.components.forEach(part=>{const box=$(`[data-bundle-component="${CSS.escape(part.itemId)}"]`);if(box){box.checked=true;$(`[data-bundle-qty="${CSS.escape(part.itemId)}"]`).value=part.qty}});
   $('#name-error').textContent=values.errors.name;$('#price-error').textContent=values.errors.price;$('#bundle-error').textContent=values.errors.bundle;
 }
-$('#add-menu').onclick=()=>openItemForm(null);$('#seed-reset').onclick=()=>{showDialog('Restore sample menu?',`<p>This adds any missing sample items and categories. Existing menu items and orders stay in place.</p>`,[{label:'Cancel',action:()=>{}},{label:'Restore menu',primary:true,action:()=>{seedCategories.forEach(c=>{if(!state.categories.includes(c))state.categories.push(c)});seedItems.forEach(s=>{if(!state.items.some(i=>i.id===s.id||i.name.toLowerCase()===s.name.toLowerCase()))state.items.push({...s})});save();renderSettings();renderMenu();toast('Sample menu restored.')}}])};
-function init(){const today=todayISO();$('#dash-from').value=today.slice(0,8)+'01';$('#dash-to').value=today;renderMenu();renderCart();renderHistory();renderSettings();renderDashboard();refreshConnection()}
+$('#add-menu').onclick=()=>openItemForm(null);$('#seed-reset').onclick=()=>{showDialog('Restore sample menu?',`<p>This adds any missing sample items and categories. Existing menu items and orders stay in place.</p>`,[{label:'Cancel',action:()=>{}},{label:'Restore menu',primary:true,action:async()=>{
+  const missingCats=seedCategories.filter(c=>!state.categories.includes(c));
+  const missingItems=seedItems.filter(s=>!state.items.some(i=>i.id===s.id||i.name.toLowerCase()===s.name.toLowerCase()));
+  if(cloudMode){
+    if(missingCats.length){const r1=await sb.from('categories').upsert(missingCats.map((name,idx)=>({name,sort_order:state.categories.length+idx+1})),{onConflict:'name'});if(r1.error){toast('Could not restore categories: '+r1.error.message);return}}
+    if(missingItems.length){const r2=await sb.from('menu_items').upsert(missingItems.map(s=>({...s,type:'single',components:[],updated_at:new Date().toISOString()})));if(r2.error){toast('Could not restore items: '+r2.error.message);return}}
+    await syncFromCloud(true);toast('Sample menu restored.');return;
+  }
+  missingCats.forEach(c=>state.categories.push(c));missingItems.forEach(s=>state.items.push({...s}));save();renderSettings();renderMenu();toast('Sample menu restored.');
+}}])};
+async function init(){
+  const today=todayISO();$('#dash-from').value=today.slice(0,8)+'01';$('#dash-to').value=today;
+  applyRoleUI();refreshConnection();
+  if(!cloudMode){renderAllViews();return}
+  $('#auth-gate').classList.add('open');$('#auth-loading').hidden=false;$('#auth-form').hidden=true;
+  const {data:{session}}=await sb.auth.getSession();
+  $('#auth-loading').hidden=true;$('#auth-form').hidden=false;
+  if(session?.user){await enterCloudSession(session.user)}else{$('#auth-email').focus()}
+}
 init();
 })();
 </script>
