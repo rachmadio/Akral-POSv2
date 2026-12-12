@@ -1,4 +1,4 @@
 window.AKRAL_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: 'https://vabnummvyksgcebnteob.supabase.co',
+  supabaseAnonKey: 'sb_publishable_OpMGViKWNyPsxi89doMoeA_EY5fS_LX'
 };
