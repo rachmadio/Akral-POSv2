@@ -18,7 +18,8 @@ create table if not exists public.menu_items (
   id text primary key,
   name text not null,
   category text not null,
-  price integer not null check (price > 0),
+  price integer not null check (open_price or price > 0),
+  open_price boolean not null default false,
   description text not null default '',
   type text not null default 'single' check (type in ('single', 'bundle')),
   components jsonb not null default '[]'::jsonb,
@@ -28,6 +29,10 @@ create table if not exists public.menu_items (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.menu_items add column if not exists open_price boolean not null default false;
+alter table public.menu_items drop constraint if exists menu_items_price_check;
+alter table public.menu_items add constraint menu_items_price_check check (open_price or price > 0);
 
 create table if not exists public.orders (
   id text primary key,
