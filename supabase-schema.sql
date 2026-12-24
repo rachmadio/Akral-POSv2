@@ -10,13 +10,17 @@ create table if not exists public.profiles (
 create table if not exists public.categories (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
-  group_type text not null default 'minuman' check (group_type in ('makanan', 'minuman')),
+  group_type text not null default 'drink' check (group_type in ('food', 'drink', 'bundling', 'makanan', 'minuman')),
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
 
-alter table public.categories add column if not exists group_type text not null default 'minuman';
-update public.categories set group_type = 'makanan' where lower(name) in ('pastry', 'food') and group_type <> 'makanan';
+alter table public.categories add column if not exists group_type text not null default 'drink';
+alter table public.categories drop constraint if exists categories_group_type_check;
+alter table public.categories add constraint categories_group_type_check check (group_type in ('food', 'drink', 'bundling', 'makanan', 'minuman'));
+update public.categories set group_type = 'food' where group_type = 'makanan' or lower(name) in ('pastry', 'food');
+update public.categories set group_type = 'drink' where group_type = 'minuman';
+update public.categories set group_type = 'bundling' where lower(name) = 'bundling';
 
 create table if not exists public.menu_items (
   id text primary key,
@@ -288,11 +292,11 @@ begin
 end $$;
 
 insert into public.categories (name, group_type, sort_order) values
-  ('Coffee', 'minuman', 1),
-  ('Non-Coffee', 'minuman', 2),
-  ('Tea', 'minuman', 3),
-  ('Pastry', 'makanan', 4),
-  ('Food', 'makanan', 5)
+  ('Coffee', 'drink', 1),
+  ('Non-Coffee', 'drink', 2),
+  ('Mocktails', 'drink', 3),
+  ('Food', 'food', 4),
+  ('Bundling', 'bundling', 5)
 on conflict (name) do nothing;
 
 insert into public.menu_items (id, name, category, price, description, type, components, active, deleted, image) values
