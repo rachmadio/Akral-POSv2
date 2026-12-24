@@ -10,9 +10,13 @@ create table if not exists public.profiles (
 create table if not exists public.categories (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
+  group_type text not null default 'minuman' check (group_type in ('makanan', 'minuman')),
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+alter table public.categories add column if not exists group_type text not null default 'minuman';
+update public.categories set group_type = 'makanan' where lower(name) in ('pastry', 'food') and group_type <> 'makanan';
 
 create table if not exists public.menu_items (
   id text primary key,
@@ -283,12 +287,12 @@ begin
   end if;
 end $$;
 
-insert into public.categories (name, sort_order) values
-  ('Coffee', 1),
-  ('Non-Coffee', 2),
-  ('Tea', 3),
-  ('Pastry', 4),
-  ('Food', 5)
+insert into public.categories (name, group_type, sort_order) values
+  ('Coffee', 'minuman', 1),
+  ('Non-Coffee', 'minuman', 2),
+  ('Tea', 'minuman', 3),
+  ('Pastry', 'makanan', 4),
+  ('Food', 'makanan', 5)
 on conflict (name) do nothing;
 
 insert into public.menu_items (id, name, category, price, description, type, components, active, deleted, image) values
