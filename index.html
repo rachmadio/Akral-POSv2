@@ -585,20 +585,39 @@ function expandOrderLine(line){
   if(line.type!=='bundle'||!Array.isArray(line.components)||!line.components.length){
     return[{itemId:line.itemId,name:line.name,category:line.category,qty:Number(line.qty)||0,sales:lineNet,group:categoryGroup(line.category)}];
   }
+  const bundleQty=Number(line.qty)||1;
   const parts=line.components.map(c=>{
     const src=state.items.find(x=>x.id===c.itemId);
     const compQty=Number(c.qty)||1;
-    const unitPrice=Number(c.price)>0?Number(c.price):(Number(src?.price)>0?Number(src.price):1);
+    const totalQty=compQty*bundleQty;
+    const unitPrice=Number(c.price)>0?Number(c.price):(Number(src?.price)>0?Number(src.price):0);
     const cat=c.category||src?.category||line.category;
-    return{itemId:c.itemId,name:c.name||src?.name||'Menu item',category:cat,qty:compQty*(Number(line.qty)||1),weight:unitPrice*compQty,group:categoryGroup(cat)};
+    return{itemId:c.itemId,name:c.name||src?.name||'Menu item',category:cat,qty:totalQty,sales:unitPrice*totalQty,group:categoryGroup(cat)};
   });
-  const totalWeight=parts.reduce((s,p)=>s+p.weight,0)||parts.length;
-  let allocated=0;
-  return parts.map((p,idx)=>{
-    const share=idx===parts.length-1?lineNet-allocated:Math.round(lineNet*p.weight/totalWeight);
-    allocated+=share;
-    return{itemId:p.itemId,name:p.name,category:p.category,qty:p.qty,sales:share,group:p.group};
-  });
+  let diff=parts.reduce((s,p)=>s+p.sales,0)-lineNet;
+  if(diff>0){
+    for(let pass=0;pass<parts.length&&diff>0;pass++){
+      const active=parts.filter(p=>p.sales>0);
+      if(!active.length)break;
+      const units=active.reduce((s,p)=>s+p.qty,0)||active.length;
+      let taken=0;
+      active.forEach((p,idx)=>{
+        const share=idx===active.length-1?(diff-taken):Math.round(diff*p.qty/units);
+        const cut=Math.min(p.sales,Math.max(0,share));
+        p.sales-=cut;taken+=cut;
+      });
+      diff-=taken;
+      if(!taken)break;
+    }
+  }else if(diff<0){
+    const extra=-diff,units=parts.reduce((s,p)=>s+p.qty,0)||parts.length;
+    let added=0;
+    parts.forEach((p,idx)=>{
+      const share=idx===parts.length-1?(extra-added):Math.round(extra*p.qty/units);
+      p.sales+=share;added+=share;
+    });
+  }
+  return parts;
 }
 function renderDashboard(){
   const {start,end}=dateRange(),invalid=start>end,orders=invalid?[]:dashboardOrders(),sales=orders.reduce((s,o)=>s+o.total,0),aov=orders.length?Math.round(sales/orders.length):0;
